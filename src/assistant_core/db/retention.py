@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from assistant_core.db import transaction
-from assistant_core.repository import ENTITY_TABLES, DataStore
+from assistant_core.db.connection import transaction
+from assistant_core.db.store import ENTITY_TABLES, DataStore
 
 
 @dataclass

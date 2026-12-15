@@ -4,8 +4,7 @@ from pathlib import Path
 import pytest
 
 from assistant_core.observability import reset_observer
-from assistant_core.repository import ConflictError, DataStore, NotFoundError
-from assistant_core.retention import RetentionPolicy, list_expiring, purge_expired
+from assistant_core.db import ConflictError, DataStore, NotFoundError, RetentionPolicy, list_expiring, purge_expired
 
 
 def test_history_hash_chain_and_restore_version(tmp_path: Path) -> None:

@@ -1,7 +1,7 @@
 import sqlite3
 from typing import Callable
 
-from assistant_core.db import transaction
+from assistant_core.db.connection import transaction
 from assistant_core.terms import utc_now_iso
 
 
@@ -213,9 +213,54 @@ def _down_002(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE notes DROP COLUMN word_count;")
 
 
+def _up_003(conn: sqlite3.Connection) -> None:
+    # Align tasks, notes, events, and documents with seed-data fields
+    task_cols = {row["name"] for row in conn.execute("PRAGMA table_info(tasks);").fetchall()}
+    if "tags_json" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';")
+    if "recurrence" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN recurrence TEXT;")
+    if "owner" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN owner TEXT NOT NULL DEFAULT '';")
+    if "source" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';")
+    if "external_id" not in task_cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN external_id TEXT;")
+
+    note_cols = {row["name"] for row in conn.execute("PRAGMA table_info(notes);").fetchall()}
+    if "owner" not in note_cols:
+        conn.execute("ALTER TABLE notes ADD COLUMN owner TEXT NOT NULL DEFAULT '';")
+
+    event_cols = {row["name"] for row in conn.execute("PRAGMA table_info(events);").fetchall()}
+    if "all_day" not in event_cols:
+        conn.execute("ALTER TABLE events ADD COLUMN all_day INTEGER NOT NULL DEFAULT 0;")
+    if "source" not in event_cols:
+        conn.execute("ALTER TABLE events ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';")
+    if "external_id" not in event_cols:
+        conn.execute("ALTER TABLE events ADD COLUMN external_id TEXT;")
+
+    doc_cols = {row["name"] for row in conn.execute("PRAGMA table_info(documents);").fetchall()}
+    if "sensitivity" not in doc_cols:
+        conn.execute("ALTER TABLE documents ADD COLUMN sensitivity TEXT NOT NULL DEFAULT 'internal';")
+
+
+def _down_003(conn: sqlite3.Connection) -> None:
+    for table, drop_cols in (
+        ("tasks", ("tags_json", "recurrence", "owner", "source", "external_id")),
+        ("notes", ("owner",)),
+        ("events", ("all_day", "source", "external_id")),
+        ("documents", ("sensitivity",)),
+    ):
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table});").fetchall()}
+        for col in drop_cols:
+            if col in existing:
+                conn.execute(f"ALTER TABLE {table} DROP COLUMN {col};")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None], Callable[[sqlite3.Connection], None]]] = [
     (1, "initial_schema", _up_001, _down_001),
     (2, "add_notes_word_count", _up_002, _down_002),
+    (3, "add_seed_alignment_fields", _up_003, _down_003),
 ]
 
 

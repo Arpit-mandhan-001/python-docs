@@ -1,11 +1,22 @@
 # Core package exports
 from assistant_core.config import ConfigError, Settings, load_settings, reload_settings
-from assistant_core.db import connect_db, get_db_path, transaction
+from assistant_core.db import (
+    ConflictError,
+    DataStore,
+    NotFoundError,
+    RetentionPolicy,
+    connect_db,
+    downgrade,
+    get_current_version,
+    get_db_path,
+    list_expiring,
+    purge_expired,
+    seed_database,
+    transaction,
+    upgrade,
+)
 from assistant_core.logger import get_logger
-from assistant_core.migrations import downgrade, get_current_version, upgrade
 from assistant_core.observability import get_observer, reset_observer
-from assistant_core.repository import ConflictError, DataStore, NotFoundError
-from assistant_core.retention import RetentionPolicy, list_expiring, purge_expired
 from assistant_core.terms import SCHEMA_VERSION, RunStatus
 
 __all__ = [
@@ -28,6 +39,7 @@ __all__ = [
     "purge_expired",
     "reload_settings",
     "reset_observer",
+    "seed_database",
     "transaction",
     "upgrade",
 ]

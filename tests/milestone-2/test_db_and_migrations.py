@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from assistant_core.db import connect_db, get_db_path, transaction
-from assistant_core.migrations import downgrade, get_current_version, upgrade
+from assistant_core.db.connection import connect_db, get_db_path, transaction
+from assistant_core.db.migrations import downgrade, get_current_version, upgrade
 from assistant_core.observability import reset_observer
 
 
@@ -45,14 +45,14 @@ def test_migrations_upgrade_backfill_and_downgrade_keep_data(tmp_path: Path) -> 
     )
     conn.commit()
 
-    assert upgrade(conn) == [2]
-    assert get_current_version(conn) == 2
+    assert upgrade(conn) == [2, 3]
+    assert get_current_version(conn) == 3
     row = conn.execute("SELECT body, word_count FROM notes WHERE id = 'n1';").fetchone()
     assert row["body"] == "four words in here"
     assert row["word_count"] == 4
 
     # Downgrade to v1 and verify the note data still survives
-    assert downgrade(conn, target_version=1) == [2]
+    assert downgrade(conn, target_version=1) == [3, 2]
     assert get_current_version(conn) == 1
     row_v1 = conn.execute("SELECT title, body FROM notes WHERE id = 'n1';").fetchone()
     assert row_v1["title"] == "Day One"

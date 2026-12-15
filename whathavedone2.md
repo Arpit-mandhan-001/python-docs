@@ -4,15 +4,15 @@ Checklist of everything built and verified for **Milestone 2: Data Layer**.
 
 ---
 
-## 1. Lasting Local SQLite Storage (`db.py`)
+## 1. Lasting Local SQLite Storage (`db/connection.py`)
 - Configured `<data_dir>/assistant.db` using `pathlib.Path` and M1's configurable `data_dir`.
 - Enabled `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`, and `busy_timeout = 5000` with an atomic `transaction()` context manager.
 
-## 2. Versioned Schema Migrations & Rollback (`migrations.py`)
+## 2. Versioned Schema Migrations & Rollback (`db/migrations.py`)
 - Added `schema_migrations` tracking with `upgrade()` and `downgrade()`.
 - Implemented `001_initial_schema` (all core and future-ready tables + FTS5 + indexes) and `002_add_notes_word_count` (adds `word_count` and backfills existing notes).
 
-## 3. Clean Data-Access Layer (`repository.py`)
+## 3. Clean Data-Access Layer & Reusable Components (`db/store.py`, `db/history.py`)
 - Built `DataStore` with typed helpers for projects, tasks, events, notes, conversations, messages, workflows, and memory.
 - Integrated M1's `get_logger()` and `get_observer()` into database operations.
 
@@ -31,7 +31,7 @@ Checklist of everything built and verified for **Milestone 2: Data Layer**.
 ## 7. Two-Writer Concurrency & Conflict Handling
 - Added optimistic locking (`expected_version`) with field-level merge for disjoint updates and `ConflictError` for same-field collisions.
 
-## 8. Data Retention & Expiry (`retention.py`)
+## 8. Data Retention & Expiry (`db/retention.py`)
 - Added `RetentionPolicy`, `list_expiring()` (preview), and `purge_expired(dry_run=True/False)`.
 
 ## 9. Isolated Pytest Suite & Documentation

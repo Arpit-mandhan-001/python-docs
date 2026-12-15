@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from assistant_core.observability import reset_observer
-from assistant_core.repository import DataStore
+from assistant_core.db import DataStore
 
 
 def test_crud_and_linking_delete_rules(tmp_path: Path) -> None:

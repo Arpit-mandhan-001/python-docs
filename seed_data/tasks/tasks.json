@@ -1,0 +1,31 @@
+{
+  "owner": "Meera Iyer",
+  "tasks": [
+    {
+      "id": "task-001",
+      "title": "Prepare Alpha SteerCo deck",
+      "description": "Summarize migration milestones and Orion budget in USD.",
+      "status": "in_progress",
+      "priority": "high",
+      "due": "2026-03-10T17:00:00+05:30",
+      "created_at": "2026-02-20T10:00:00+05:30",
+      "updated_at": "2026-03-01T09:15:00+05:30",
+      "tags": ["alpha", "steerco"],
+      "project": "Alpha",
+      "recurrence": null
+    },
+    {
+      "id": "task-002",
+      "title": "Weekly Beacon sync prep",
+      "description": "Review Helio Foods regional extract and promo calendar.",
+      "status": "todo",
+      "priority": "medium",
+      "due": "2026-03-06T09:30:00+05:30",
+      "created_at": "2026-02-27T12:00:00+05:30",
+      "updated_at": "2026-02-27T12:00:00+05:30",
+      "tags": ["beacon", "weekly"],
+      "project": "Beacon",
+      "recurrence": "FREQ=WEEKLY;BYDAY=FR"
+    }
+  ]
+}

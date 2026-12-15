@@ -1,14 +1,21 @@
-import hashlib
 import json
-import re
-import sqlite3
 import uuid
 from pathlib import Path
 from typing import Any
 
-from assistant_core.db import connect_db, get_db_path, transaction
+from assistant_core.db.connection import connect_db, get_db_path, transaction
+from assistant_core.db.history import (
+    ConflictError,
+    NotFoundError,
+    append_history,
+    fetch_history,
+    fetch_version_snapshot,
+    merge_concurrent_updates,
+    sanitize_fts_query,
+    sync_search_index,
+)
+from assistant_core.db.migrations import upgrade
 from assistant_core.logger import get_logger
-from assistant_core.migrations import upgrade
 from assistant_core.observability import get_observer
 from assistant_core.terms import utc_now_iso
 
@@ -21,33 +28,6 @@ ENTITY_TABLES = {
     "workflow": "workflows",
     "memory": "memory",
 }
-
-SEARCHABLE_TYPES = {"note", "task", "message"}
-
-
-class NotFoundError(LookupError):
-    """Raised when a requested record does not exist or was deleted."""
-
-
-class ConflictError(RuntimeError):
-    """Raised when two writers modify the same field concurrently."""
-
-
-def _row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
-    return dict(row) if row is not None else None
-
-
-def _compute_hash(prev_hash: str, entity_type: str, entity_id: str, version: int, action: str, snapshot_json: str) -> str:
-    payload = f"{prev_hash}|{entity_type}|{entity_id}|{version}|{action}|{snapshot_json}"
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _sanitize_fts_query(query: str) -> str:
-    # Wrap words as quoted tokens so punctuation like ? or : never breaks FTS5
-    tokens = re.findall(r"\w+", query, flags=re.UNICODE)
-    if not tokens:
-        return ""
-    return " ".join(f'"{t}"' for t in tokens)
 
 
 class DataStore:
@@ -65,42 +45,11 @@ class DataStore:
     def close(self) -> None:
         self.conn.close()
 
-    def _record_history(
-        self,
-        entity_type: str,
-        entity_id: str,
-        version: int,
-        action: str,
-        snapshot: dict[str, Any],
-        changed_by: str = "system",
-    ) -> None:
-        last = self.conn.execute(
-            "SELECT record_hash FROM record_history ORDER BY id DESC LIMIT 1;"
-        ).fetchone()
-        prev_hash = str(last["record_hash"]) if last else ""
-        snapshot_json = json.dumps(snapshot, sort_keys=True, ensure_ascii=False)
-        rec_hash = _compute_hash(prev_hash, entity_type, entity_id, version, action, snapshot_json)
-        self.conn.execute(
-            """
-            INSERT INTO record_history
-                (entity_type, entity_id, version, action, snapshot_json, changed_by, changed_at, prev_hash, record_hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
-            """,
-            (entity_type, entity_id, version, action, snapshot_json, changed_by, utc_now_iso(), prev_hash, rec_hash),
-        )
-
-    def _sync_search(self, entity_type: str, entity_id: str, title: str, body: str, active: bool = True) -> None:
-        if entity_type not in SEARCHABLE_TYPES:
-            return
-        self.conn.execute(
-            "DELETE FROM search_index WHERE entity_type = ? AND entity_id = ?;",
-            (entity_type, entity_id),
-        )
-        if active:
-            self.conn.execute(
-                "INSERT INTO search_index (entity_type, entity_id, title, body) VALUES (?, ?, ?, ?);",
-                (entity_type, entity_id, title, body),
-            )
+    def _sync_entity_search(self, entity_type: str, record: dict[str, Any], active: bool = True) -> None:
+        if entity_type == "note":
+            sync_search_index(self.conn, "note", record["id"], record["title"], record["body"], active=active)
+        elif entity_type == "task":
+            sync_search_index(self.conn, "task", record["id"], record["title"], record["description"], active=active)
 
     def _create_record(
         self,
@@ -125,11 +74,8 @@ class DataStore:
             with transaction(self.conn):
                 self.conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({placeholders});", tuple(data.values()))
                 created = dict(self.conn.execute(f"SELECT * FROM {table} WHERE id = ?;", (record_id,)).fetchone())
-                self._record_history(entity_type, record_id, 1, "create", created, changed_by=changed_by)
-                if entity_type == "note":
-                    self._sync_search("note", record_id, created["title"], created["body"])
-                elif entity_type == "task":
-                    self._sync_search("task", record_id, created["title"], created["description"])
+                append_history(self.conn, entity_type, record_id, 1, "create", created, changed_by=changed_by)
+                self._sync_entity_search(entity_type, created, active=True)
         return created
 
     def get_record(self, entity_type: str, record_id: str, include_deleted: bool = False) -> dict[str, Any]:
@@ -141,38 +87,6 @@ class DataStore:
         if record["deleted_at"] is not None and not include_deleted:
             raise NotFoundError(f"{entity_type} '{record_id}' was deleted.")
         return record
-
-    def _merge_concurrent_updates(
-        self,
-        entity_type: str,
-        record_id: str,
-        expected_version: int,
-        current: dict[str, Any],
-        updates: dict[str, Any],
-    ) -> dict[str, Any]:
-        # Compare what changed since expected_version; merge disjoint fields or raise ConflictError
-        base_row = self.conn.execute(
-            """
-            SELECT snapshot_json FROM record_history
-            WHERE entity_type = ? AND entity_id = ? AND version = ?
-            ORDER BY id DESC LIMIT 1;
-            """,
-            (entity_type, record_id, expected_version),
-        ).fetchone()
-        if base_row is None:
-            raise ConflictError(
-                f"Version conflict on {entity_type} '{record_id}': expected v{expected_version}, found v{current['version']}."
-            )
-        base = json.loads(base_row["snapshot_json"])
-        conflicting_fields: list[str] = []
-        for key, new_val in updates.items():
-            if current.get(key) != base.get(key) and current.get(key) != new_val:
-                conflicting_fields.append(key)
-        if conflicting_fields:
-            raise ConflictError(
-                f"Concurrent edit conflict on {entity_type} '{record_id}' for fields: {conflicting_fields}"
-            )
-        return updates
 
     def update_record(
         self,
@@ -191,8 +105,8 @@ class DataStore:
                     clean_updates["word_count"] = len(str(clean_updates["body"]).split())
 
                 if expected_version is not None and expected_version != current["version"]:
-                    clean_updates = self._merge_concurrent_updates(
-                        entity_type, record_id, expected_version, current, clean_updates
+                    clean_updates = merge_concurrent_updates(
+                        self.conn, entity_type, record_id, expected_version, current, clean_updates
                     )
 
                 new_version = int(current["version"]) + 1
@@ -204,11 +118,8 @@ class DataStore:
                 self.conn.execute(f"UPDATE {table} SET {set_clause} WHERE id = ?;", tuple(values))
 
                 updated = dict(self.conn.execute(f"SELECT * FROM {table} WHERE id = ?;", (record_id,)).fetchone())
-                self._record_history(entity_type, record_id, new_version, "update", updated, changed_by=changed_by)
-                if entity_type == "note":
-                    self._sync_search("note", record_id, updated["title"], updated["body"])
-                elif entity_type == "task":
-                    self._sync_search("task", record_id, updated["title"], updated["description"])
+                append_history(self.conn, entity_type, record_id, new_version, "update", updated, changed_by=changed_by)
+                self._sync_entity_search(entity_type, updated, active=True)
         return updated
 
     def soft_delete(self, entity_type: str, record_id: str, changed_by: str = "user") -> dict[str, Any]:
@@ -223,8 +134,8 @@ class DataStore:
                     (now, now, new_version, record_id),
                 )
                 deleted = dict(self.conn.execute(f"SELECT * FROM {table} WHERE id = ?;", (record_id,)).fetchone())
-                self._record_history(entity_type, record_id, new_version, "soft_delete", deleted, changed_by=changed_by)
-                self._sync_search(entity_type, record_id, "", "", active=False)
+                append_history(self.conn, entity_type, record_id, new_version, "soft_delete", deleted, changed_by=changed_by)
+                sync_search_index(self.conn, entity_type, record_id, "", "", active=False)
         return deleted
 
     def restore_deleted(self, entity_type: str, record_id: str, changed_by: str = "user") -> dict[str, Any]:
@@ -238,11 +149,8 @@ class DataStore:
                 (now, new_version, record_id),
             )
             restored = dict(self.conn.execute(f"SELECT * FROM {table} WHERE id = ?;", (record_id,)).fetchone())
-            self._record_history(entity_type, record_id, new_version, "restore", restored, changed_by=changed_by)
-            if entity_type == "note":
-                self._sync_search("note", record_id, restored["title"], restored["body"])
-            elif entity_type == "task":
-                self._sync_search("task", record_id, restored["title"], restored["description"])
+            append_history(self.conn, entity_type, record_id, new_version, "restore", restored, changed_by=changed_by)
+            self._sync_entity_search(entity_type, restored, active=True)
         return restored
 
     def hard_delete(self, entity_type: str, record_id: str, purge_history: bool = False) -> None:
@@ -258,8 +166,8 @@ class DataStore:
                         ).fetchall()
                     ]
                     for mid in msg_ids:
-                        self._sync_search("message", mid, "", "", active=False)
-                self._sync_search(entity_type, record_id, "", "", active=False)
+                        sync_search_index(self.conn, "message", mid, "", "", active=False)
+                sync_search_index(self.conn, entity_type, record_id, "", "", active=False)
                 self.conn.execute(f"DELETE FROM {table} WHERE id = ?;", (record_id,))
                 if purge_history:
                     self.conn.execute(
@@ -267,21 +175,12 @@ class DataStore:
                         (entity_type, record_id),
                     )
                 else:
-                    self._record_history(
-                        entity_type, record_id, int(current["version"]) + 1, "hard_delete", current, changed_by="system"
+                    append_history(
+                        self.conn, entity_type, record_id, int(current["version"]) + 1, "hard_delete", current, changed_by="system"
                     )
 
     def get_history(self, entity_type: str, record_id: str) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            "SELECT * FROM record_history WHERE entity_type = ? AND entity_id = ? ORDER BY id ASC;",
-            (entity_type, record_id),
-        ).fetchall()
-        results: list[dict[str, Any]] = []
-        for r in rows:
-            item = dict(r)
-            item["snapshot"] = json.loads(item["snapshot_json"])
-            results.append(item)
-        return results
+        return fetch_history(self.conn, entity_type, record_id)
 
     def restore_version(
         self,
@@ -290,17 +189,7 @@ class DataStore:
         target_version: int,
         changed_by: str = "user",
     ) -> dict[str, Any]:
-        row = self.conn.execute(
-            """
-            SELECT snapshot_json FROM record_history
-            WHERE entity_type = ? AND entity_id = ? AND version = ?
-            ORDER BY id DESC LIMIT 1;
-            """,
-            (entity_type, record_id, target_version),
-        ).fetchone()
-        if row is None:
-            raise NotFoundError(f"Version {target_version} not found for {entity_type} '{record_id}'.")
-        snapshot = json.loads(row["snapshot_json"])
+        snapshot = fetch_version_snapshot(self.conn, entity_type, record_id, target_version)
         skip_keys = {"id", "created_at", "updated_at", "version"}
         restore_fields = {k: v for k, v in snapshot.items() if k not in skip_keys}
         table = ENTITY_TABLES[entity_type]
@@ -310,13 +199,13 @@ class DataStore:
             restore_fields["updated_at"] = utc_now_iso()
             restore_fields["version"] = new_version
             set_clause = ", ".join(f"{k} = ?" for k in restore_fields)
-            self.conn.execute(f"UPDATE {table} SET {set_clause} WHERE id = ?;", tuple(restore_fields.values()) + (record_id,))
+            self.conn.execute(
+                f"UPDATE {table} SET {set_clause} WHERE id = ?;",
+                tuple(restore_fields.values()) + (record_id,),
+            )
             restored = dict(self.conn.execute(f"SELECT * FROM {table} WHERE id = ?;", (record_id,)).fetchone())
-            self._record_history(entity_type, record_id, new_version, "restore", restored, changed_by=changed_by)
-            if entity_type == "note":
-                self._sync_search("note", record_id, restored["title"], restored["body"], active=restored["deleted_at"] is None)
-            elif entity_type == "task":
-                self._sync_search("task", record_id, restored["title"], restored["description"], active=restored["deleted_at"] is None)
+            append_history(self.conn, entity_type, record_id, new_version, "restore", restored, changed_by=changed_by)
+            self._sync_entity_search(entity_type, restored, active=restored["deleted_at"] is None)
         return restored
 
     # Convenience entity helpers
@@ -390,7 +279,7 @@ class DataStore:
                 """,
                 (msg_id, conversation_id, role, content, model, tokens_in, tokens_out, cost, now),
             )
-            self._sync_search("message", msg_id, "", content)
+            sync_search_index(self.conn, "message", msg_id, "", content, active=True)
         return dict(self.conn.execute("SELECT * FROM messages WHERE id = ?;", (msg_id,)).fetchone())
 
     def get_messages(self, conversation_id: str) -> list[dict[str, Any]]:
@@ -411,7 +300,7 @@ class DataStore:
         )
 
     def search_text(self, query: str, entity_type: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
-        safe_q = _sanitize_fts_query(query)
+        safe_q = sanitize_fts_query(query)
         if not safe_q:
             return []
         if entity_type:
