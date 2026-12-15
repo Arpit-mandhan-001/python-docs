@@ -25,7 +25,7 @@ def test_storage_handles_odd_unicode_and_missing_schema_version(tmp_path: Path) 
 
 def test_seed_profile_copies_all_six_seed_files_idempotently(tmp_path: Path) -> None:
     reset_observer(data_dir=tmp_path, run_id="seed-test")
-    seed_dir = Path(__file__).resolve().parents[1] / "seed_data"
+    seed_dir = Path(__file__).resolve().parents[2] / "seed_data"
 
     first_run = seed_from_sample(sample_dir=seed_dir, data_dir=tmp_path)
     assert len(first_run) == 6
