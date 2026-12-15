@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "active_profile": "default",
+  "profiles": [
+    {
+      "id": "default",
+      "display_name": "Priya Personal",
+      "timezone": "Asia/Kolkata"
+    },
+    {
+      "id": "travel",
+      "display_name": "Travel Mode",
+      "timezone": "UTC"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "title": "Senior Program Manager",
+  "organization": "Lumora Systems",
+  "location": "Bengaluru, India",
+  "language": "en-IN",
+  "timezone": "Asia/Kolkata",
+  "working_hours": {
+    "days": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri"
+    ],
+    "start": "10:00",
+    "end": "18:00"
+  },
+  "week_starts_on": "Monday",
+  "locale_formats": {
+    "date": "DD/MM/YYYY",
+    "time": "24h",
+    "currency": "INR",
+    "number_grouping": "lakh-crore",
+    "example_number": "1,85,000"
+  },
+  "communication_style": {
+    "tone": "friendly-professional",
+    "verbosity": "concise",
+    "formality": "medium"
+  },
+  "schema_version": 1
+}

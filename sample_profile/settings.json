@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "app_env": "development",
+  "log_level": "INFO",
+  "timezone": "Asia/Kolkata",
+  "max_retries": 3,
+  "theme": "light"
+}

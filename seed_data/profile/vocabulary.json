@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "custom_terms": {
+    "standup": "daily team sync at 10am",
+    "eod": "end of day",
+    "flight_note": "travel itinerary entry"
+  }
+}

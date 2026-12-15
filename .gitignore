@@ -1,0 +1,17 @@
+# Python & virtualenvs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets and environment
+.env
+.env.local
+
+# Local user data, logs, and observability runs
+data/
+logs/
+runs/
+*.log
+*.jsonl

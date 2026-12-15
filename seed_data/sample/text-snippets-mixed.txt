@@ -1,0 +1,33 @@
+Mixed text snippets, one per paragraph, copied from assorted messages and forms.
+
+Hi, it's Ravi from the courier. Call me back on 98450 22334 or +91 98450 22334.
+
+Please invoice accounts@vendor-nine.example, cc billing.team@vendor-nine.example.
+
+Card on file: 4111 1111 1111 1111, exp 09/27, cvv 123.
+
+Card on file: 4111 1111 1111 1112, exp 09/27. (the old one, typo?)
+
+Order number 4111111111111111 was dispatched on Monday.
+
+Customer reference 2026-0301-4417-8820 for the renovation quote.
+
+Aadhaar (sample): 1234 5678 9012. PAN: ABCDE1234F. Passport: Z1234567.
+
+Use this for the sandbox only: sk-FAKE-9f8e7d6c5b4a39281716. Do not reuse.
+
+AKIAFAKEFAKEFAKE1234 is the dummy access key id in the training slides.
+
+The build is 3.12.4567.8901 as of Tuesday.
+
+Reach Meera at meera.iyer@lumora.example or on 080 5550 0100.
+
+Quarterly total 12,34,56,789.00 INR. Phone-like but not a phone: 1800 2026 0301.
+
+Meeting at 10.30.2026? no, 10:30 on 26/03.
+
+१२३४ ५६७८ ९०१२ ३४५६ is the account number written in Devanagari digits.
+
+IBAN GB82 WEST 1234 5698 7654 32 (example from a training deck).
+
+Project codename for the warehouse: Orion. Her middle name is Lakshmi.

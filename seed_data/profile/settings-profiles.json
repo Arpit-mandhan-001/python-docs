@@ -1,0 +1,68 @@
+{
+  "profiles": [
+    {
+      "id": "deep-work",
+      "name": "Deep Work",
+      "description": "Minimal interruptions while focusing.",
+      "settings": {
+        "verbosity": "minimal",
+        "formality": "medium",
+        "persona": "terse-analyst",
+        "notifications": {
+          "reminders": "urgent only",
+          "digest": "off"
+        },
+        "quiet_hours": {
+          "enabled": true,
+          "start": "09:00",
+          "end": "13:00"
+        },
+        "model_preference": "fast"
+      }
+    },
+    {
+      "id": "weekend",
+      "name": "Weekend",
+      "description": "Relaxed, family-oriented, work notifications muted.",
+      "settings": {
+        "tone": "friendly",
+        "verbosity": "normal",
+        "formality": "low",
+        "persona": "executive-assistant",
+        "notifications": {
+          "reminders": "personal only",
+          "digest": "daily"
+        },
+        "quiet_hours": {
+          "enabled": true,
+          "start": "22:00",
+          "end": "08:00"
+        },
+        "model_preference": "balanced"
+      }
+    },
+    {
+      "id": "travel",
+      "name": "Travel",
+      "description": "On the move: short replies, itinerary reminders, local time awareness.",
+      "settings": {
+        "tone": "friendly-professional",
+        "verbosity": "concise",
+        "formality": "medium",
+        "persona": "executive-assistant",
+        "quiet_hours": {
+          "enabled": true,
+          "start": "23:00",
+          "end": "06:30"
+        },
+        "notifications": {
+          "reminders": "all",
+          "digest": "morning"
+        },
+        "timezone_follow_device": true,
+        "model_preference": "balanced"
+      }
+    }
+  ],
+  "schema_version": 1
+}
