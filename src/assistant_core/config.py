@@ -13,8 +13,8 @@ VALID_ENVS = {"development", "test", "production"}
 VALID_THEMES = {"light", "dark"}
 
 # Only these fields can change at runtime without restarting the app
-SAFE_RELOAD_FIELDS = {"log_level", "timezone", "max_retries", "theme"}
-RESTART_ONLY_FIELDS = {"data_dir", "app_env", "api_key"}
+SAFE_RELOAD_FIELDS = {"log_level", "timezone", "max_retries", "theme", "rate_limit_per_min", "max_request_bytes"}
+RESTART_ONLY_FIELDS = {"data_dir", "app_env", "api_key", "api_token", "allowed_workspaces"}
 
 
 class ConfigError(ValueError):
@@ -38,6 +38,10 @@ class Settings:
     max_retries: int = 3
     theme: str = "light"
     api_key: str = ""
+    api_token: str = "dev-local-token"
+    allowed_workspaces: list[Path] = field(default_factory=list)
+    rate_limit_per_min: int = 120
+    max_request_bytes: int = 5 * 1024 * 1024
 
     def validate(self) -> None:
         # Give clear errors pointing to the exact setting that failed
@@ -59,9 +63,13 @@ class Settings:
                 raise ConfigError(f"Invalid timezone '{self.timezone}'. Use an IANA name like 'UTC' or 'Asia/Kolkata'.") from exc
         elif not re.fullmatch(r"UTC|[A-Za-z]+/[A-Za-z_+-]+", self.timezone):
             raise ConfigError(f"Invalid timezone '{self.timezone}'. Use an IANA name like 'UTC' or 'Asia/Kolkata'.")
+        if not isinstance(self.rate_limit_per_min, int) or self.rate_limit_per_min < 1:
+            raise ConfigError(f"Invalid rate_limit_per_min '{self.rate_limit_per_min}'. Must be >= 1.")
+        if not isinstance(self.max_request_bytes, int) or self.max_request_bytes < 1024:
+            raise ConfigError(f"Invalid max_request_bytes '{self.max_request_bytes}'. Must be >= 1024.")
 
     def safe_dict(self) -> dict[str, Any]:
-        # Never expose raw api_key in logs or debug dumps
+        # Never expose raw api_key or api_token in logs or debug dumps
         return {
             "app_env": self.app_env,
             "data_dir": str(self.data_dir),
@@ -70,6 +78,10 @@ class Settings:
             "max_retries": self.max_retries,
             "theme": self.theme,
             "api_key": mask_secret(self.api_key),
+            "api_token": mask_secret(self.api_token),
+            "allowed_workspaces": [str(p) for p in self.allowed_workspaces],
+            "rate_limit_per_min": self.rate_limit_per_min,
+            "max_request_bytes": self.max_request_bytes,
         }
 
 
@@ -104,6 +116,10 @@ def load_settings(
         "max_retries": 3,
         "theme": "light",
         "api_key": "",
+        "api_token": "dev-local-token",
+        "allowed_workspaces": [],
+        "rate_limit_per_min": 120,
+        "max_request_bytes": 5 * 1024 * 1024,
     }
 
     file_data = _read_config_file(config_path)
@@ -119,6 +135,10 @@ def load_settings(
         "max_retries": "ASSISTANT_MAX_RETRIES",
         "theme": "ASSISTANT_THEME",
         "api_key": "ASSISTANT_API_KEY",
+        "api_token": "ASSISTANT_API_TOKEN",
+        "allowed_workspaces": "ASSISTANT_ALLOWED_WORKSPACES",
+        "rate_limit_per_min": "ASSISTANT_RATE_LIMIT_PER_MIN",
+        "max_request_bytes": "ASSISTANT_MAX_REQUEST_BYTES",
     }
     for key, env_name in env_map.items():
         val = os.getenv(env_name)
@@ -137,8 +157,16 @@ def load_settings(
     merged["theme"] = str(merged["theme"]).lower().strip()
     try:
         merged["max_retries"] = int(merged["max_retries"])
+        merged["rate_limit_per_min"] = int(merged["rate_limit_per_min"])
+        merged["max_request_bytes"] = int(merged["max_request_bytes"])
     except (TypeError, ValueError) as exc:
-        raise ConfigError(f"Invalid max_retries '{merged['max_retries']}'. Must be an integer.") from exc
+        raise ConfigError(f"Invalid integer setting: {exc}") from exc
+
+    raw_workspaces = merged["allowed_workspaces"]
+    if isinstance(raw_workspaces, str):
+        workspaces = [Path(p.strip()) for p in raw_workspaces.split(",") if p.strip()]
+    else:
+        workspaces = [Path(p) for p in raw_workspaces]
 
     settings = Settings(
         app_env=merged["app_env"],
@@ -148,6 +176,10 @@ def load_settings(
         max_retries=merged["max_retries"],
         theme=merged["theme"],
         api_key=str(merged["api_key"]),
+        api_token=str(merged["api_token"]),
+        allowed_workspaces=workspaces,
+        rate_limit_per_min=merged["rate_limit_per_min"],
+        max_request_bytes=merged["max_request_bytes"],
     )
     settings.validate()
     return settings

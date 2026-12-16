@@ -11,7 +11,8 @@ def get_db_path(data_dir: Path) -> Path:
 
 def connect_db(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    # Allow FastAPI threadpool workers to reuse the connection safely with WAL mode
+    conn = sqlite3.connect(str(db_path), timeout=5.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     # Enable WAL mode for crash safety and foreign keys for relational integrity
     conn.execute("PRAGMA journal_mode = WAL;")
